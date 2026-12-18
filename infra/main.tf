@@ -3,7 +3,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 5.16"
     }
   }
 }
@@ -31,6 +31,11 @@ resource "azurerm_container_app_environment" "main" {
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   tags                = local.common_tags
+
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
 }
 
 resource "azurerm_container_app" "app" {
@@ -38,6 +43,7 @@ resource "azurerm_container_app" "app" {
   container_app_environment_id = azurerm_container_app_environment.main.id
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption"
   tags                         = local.common_tags
 
   secret {
@@ -53,6 +59,16 @@ resource "azurerm_container_app" "app" {
   secret {
     name  = "pg-app-pw"
     value = var.postgres_app_password
+  }
+
+  secret {
+    name  = "database-url-admin"
+    value = "postgresql+psycopg://opsteam:${var.postgres_admin_password}@127.0.0.1:5432/opsteam"
+  }
+
+  secret {
+    name  = "database-url-app"
+    value = "postgresql+psycopg://opsteam_app:${var.postgres_app_password}@127.0.0.1:5432/opsteam"
   }
 
   template {
@@ -81,6 +97,10 @@ resource "azurerm_container_app" "app" {
       env {
         name  = "POSTGRES_DB"
         value = "opsteam"
+      }
+      env {
+        name  = "PGDATA"
+        value = "/var/lib/postgresql/data/pgdata"
       }
       volume_mounts {
         name = "pgdata"
@@ -111,12 +131,21 @@ resource "azurerm_container_app" "app" {
         secret_name = "pg-app-pw"
       }
       env {
-        name  = "DATABASE_URL_ADMIN"
-        value = "postgresql+psycopg://opsteam:${var.postgres_admin_password}@127.0.0.1:5432/opsteam"
+        name        = "DATABASE_URL_ADMIN"
+        secret_name = "database-url-admin"
       }
       env {
-        name  = "DATABASE_URL_APP"
-        value = "postgresql+psycopg://opsteam_app:${var.postgres_app_password}@127.0.0.1:5432/opsteam"
+        name        = "DATABASE_URL_APP"
+        secret_name = "database-url-app"
+      }
+
+      startup_probe {
+        transport               = "HTTP"
+        port                    = 8000
+        path                    = "/health"
+        initial_delay           = 5
+        interval_seconds        = 5
+        failure_count_threshold = 24
       }
     }
   }
@@ -128,5 +157,9 @@ resource "azurerm_container_app" "app" {
       percentage      = 100
       latest_revision = true
     }
+  }
+
+  lifecycle {
+    ignore_changes = [template[0].container[1].image]
   }
 }
