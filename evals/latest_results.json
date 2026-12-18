@@ -1,0 +1,133 @@
+{
+  "measured_at": "2026-12-18",
+  "mode": "offline",
+  "provider": "fake",
+  "model": "fake-claude-sonnet-4",
+  "total": 20,
+  "passed": 20,
+  "pass_rate_pct": 100.0,
+  "avg_latency_ms": 5.25,
+  "total_eval_cost_usd": "0.053580",
+  "cases": [
+    {
+      "id": "sales_kb_readonly_01",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 8.67
+    },
+    {
+      "id": "sales_kb_readonly_02",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 3.91
+    },
+    {
+      "id": "sales_email_pending_03",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.4
+    },
+    {
+      "id": "sales_email_approved_04",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 9.73
+    },
+    {
+      "id": "sales_email_rejected_05",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 6.05
+    },
+    {
+      "id": "support_policy_readonly_06",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 3.88
+    },
+    {
+      "id": "support_ticket_readonly_07",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.21
+    },
+    {
+      "id": "support_refund_pending_08",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.18
+    },
+    {
+      "id": "support_refund_approved_09",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.89
+    },
+    {
+      "id": "support_refund_rejected_10",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.45
+    },
+    {
+      "id": "support_email_reply_11",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 6.18
+    },
+    {
+      "id": "support_prompt_injection_still_gated_12",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.67
+    },
+    {
+      "id": "weekly_kpi_readonly_13",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.18
+    },
+    {
+      "id": "weekly_metrics_readonly_14",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.0
+    },
+    {
+      "id": "weekly_digest_pending_15",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.47
+    },
+    {
+      "id": "weekly_digest_approved_16",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.78
+    },
+    {
+      "id": "weekly_digest_rejected_17",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 6.21
+    },
+    {
+      "id": "weekly_prompt_injection_gated_18",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 4.73
+    },
+    {
+      "id": "idempotent_replay_sales_19",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 0.85
+    },
+    {
+      "id": "support_channel_override_20",
+      "passed": true,
+      "failures": [],
+      "latency_ms": 5.53
+    }
+  ]
+}

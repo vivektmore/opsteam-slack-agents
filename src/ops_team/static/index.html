@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Swanvik Ops Team — Slack Agent Workbench</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f5f7; color: #1d1c1d; }
+    header { background: #3f0e40; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    main { max-width: 1180px; margin: 20px auto; padding: 0 16px; display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; }
+    section { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    textarea, input { width: 100%; box-sizing: border-box; padding: 8px; margin: 6px 0 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: inherit; }
+    button { background: #007a5a; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; margin-right: 6px; }
+    button.reject { background: #e01e5a; }
+    .card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e2e8f0; }
+    footer { text-align: center; font-size: 12px; color: #64748b; padding: 18px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Swanvik Ops Team</strong> — Multi-Agent Slack Workspace</div>
+    <div>API Key: <input id="apiKey" value="sat_local_development_key_not_secret" style="width:260px;margin:0;" /></div>
+  </header>
+  <main>
+    <section>
+      <h2>Send Slack Message</h2>
+      <label>Channel</label>
+      <input id="channel" value="#ops-desk" />
+      <label>Request to Lead Agent</label>
+      <textarea id="msg" rows="5">Please issue a refund for order ORD-1042 because the kettle arrived damaged.</textarea>
+      <button onclick="sendMsg()">Send to Agent Team</button>
+      <h3 style="margin-top:20px;">Per-Agent Cost Ledger</h3>
+      <pre id="costs" style="background:#f8fafc;padding:10px;border-radius:6px;overflow:auto;"></pre>
+    </section>
+    <section>
+      <h2>Slack Approval Queue</h2>
+      <button onclick="refreshAll()" style="margin-bottom:12px;">Refresh</button>
+      <div id="approvals"></div>
+    </section>
+  </main>
+  <footer>All company names, Slack channels, customers, and orders belong to fictional Swanvik Group and use synthetic data.</footer>
+  <script>
+    const key = () => document.getElementById('apiKey').value;
+    async function sendMsg() {
+      await fetch('/api/v1/team/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': key() },
+        body: JSON.stringify({
+          request_id: 'ui-' + Date.now(),
+          channel_id: document.getElementById('channel').value,
+          text: document.getElementById('msg').value
+        })
+      });
+      await refreshAll();
+    }
+    async function decide(id, decision) {
+      await fetch(`/api/v1/approvals/${id}/decide`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-API-Key': key() },
+        body: JSON.stringify({ decision, decided_by: 'ops-manager@swanvik.example.com' })
+      });
+      await refreshAll();
+    }
+    async function refreshAll() {
+      const [appRes, costRes] = await Promise.all([
+        fetch('/api/v1/approvals', { headers: { 'X-API-Key': key() } }),
+        fetch('/api/v1/costs', { headers: { 'X-API-Key': key() } })
+      ]);
+      const approvals = (await appRes.json()).approvals || [];
+      const costs = await costRes.json();
+      document.getElementById('costs').textContent = JSON.stringify(costs, null, 2);
+      document.getElementById('approvals').innerHTML = approvals.map(a => `
+        <div class="card">
+          <strong>#${a.approval_id} [${a.agent_name}] -> ${a.tool_name}</strong>
+          <span class="badge">${a.status}</span>
+          <div>${a.summary}</div>
+          ${a.execution_result ? `<div style="font-size:13px;color:#334155;">Result: ${a.execution_result}</div>` : ''}
+          ${a.status === 'pending_approval' ? `<div style="margin-top:8px;"><button onclick="decide(${a.approval_id},'approve')">Approve</button><button class="reject" onclick="decide(${a.approval_id},'reject')">Reject</button></div>` : ''}
+        </div>`).join('');
+    }
+    refreshAll();
+  </script>
+</body>
+</html>

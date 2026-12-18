@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: opsteam
+      POSTGRES_PASSWORD: opsteam_local_dev_password
+      POSTGRES_DB: opsteam
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opsteam -d opsteam"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PROVIDER: fake
+      SLACK_TRANSPORT: simulator
+      DATABASE_URL_ADMIN: postgresql+psycopg://opsteam:opsteam_local_dev_password@postgres:5432/opsteam
+      DATABASE_URL_APP: postgresql+psycopg://opsteam_app:local-app-pw@postgres:5432/opsteam
+      POSTGRES_APP_PASSWORD: local-app-pw
+      API_KEY: sat_local_development_key_not_secret
+      SLACK_SIGNING_SECRET: sat_local_signing_secret_not_secret
+      HOST: 0.0.0.0
+      PORT: 8000
+    ports:
+      - "127.0.0.1:8000:8000"

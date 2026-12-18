@@ -1,0 +1,20 @@
+title = "Swanvik Ops Team gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow non-secret local defaults and synthetic test fixtures"
+regexTarget = "match"
+regexes = [
+  '''sat_local_development_key_not_secret''',
+  '''sat_local_signing_secret_not_secret''',
+  '''opsteam_local_dev_password''',
+  '''local-app-pw''',
+]
+paths = [
+  '''\.env\.example$''',
+  '''compose\.yaml$''',
+  '''evals/scenarios\.json$''',
+  '''tests/.*''',
+]
