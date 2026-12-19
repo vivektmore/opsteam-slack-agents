@@ -42,14 +42,25 @@ class Settings(BaseSettings):
 
     api_key: SecretStr = SecretStr(LOCAL_API_KEY)
     anthropic_api_key: SecretStr = SecretStr("")
-    anthropic_model: str = "claude-sonnet-4-20250514"
+    anthropic_model: str = "claude-sonnet-5-5"
 
     slack_bot_token: SecretStr = SecretStr("")
     slack_signing_secret: SecretStr = SecretStr(LOCAL_SIGNING_SECRET)
+    # Comma-separated Slack member IDs (U0123ABCD) allowed to press Approve or Reject.
+    slack_approver_ids: str = ""
 
     host: str = "127.0.0.1"
     port: int = 8000
     log_level: str = "INFO"
+
+    @property
+    def approver_ids(self) -> frozenset[str]:
+        return frozenset(p.strip() for p in self.slack_approver_ids.split(",") if p.strip())
+
+    @property
+    def slack_routes_enabled(self) -> bool:
+        """Off in production with the simulator, where the signing secret is the public default."""
+        return self.slack_transport == "live" or self.app_env == "local"
 
     @model_validator(mode="after")
     def _fail_fast_on_unsafe_settings(self) -> Settings:
@@ -64,6 +75,8 @@ class Settings(BaseSettings):
                 problems.append("SLACK_SIGNING_SECRET must be set to a non-default value")
             if not self.slack_bot_token.get_secret_value():
                 problems.append("SLACK_BOT_TOKEN is required when SLACK_TRANSPORT=live")
+            if not self.approver_ids:
+                problems.append("SLACK_APPROVER_IDS is required when SLACK_TRANSPORT=live")
         if self.provider == "anthropic" and not self.anthropic_api_key.get_secret_value():
             problems.append("ANTHROPIC_API_KEY is required when PROVIDER=anthropic")
         if problems:

@@ -1,10 +1,12 @@
 # Swanvik Ops Team (`opsteam-slack-agents`)
 
+[![CI](https://github.com/vivektmore/opsteam-slack-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/vivektmore/opsteam-slack-agents/actions/workflows/ci.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+
 Multi-agent Slack operations team for **Swanvik Group**: a lead router delegates Slack requests to three Claude specialist agents (`sales_followup`, `support_replies`, `weekly_reporting`) with versioned Markdown skills, deterministic Slack Block Kit human approvals for all external writes, a shared knowledge base, per-agent cost tracking, and eval traces.
 
 ## What It Does
 - **Lead Router + Specialist Skills:** Routes requests to `sales_followup`, `support_replies`, or `weekly_reporting`, each governed by a versioned skill file (`src/ops_team/skills/*.md`) and a strict Python tool allowlist.
-- **Deterministic Human Approval Gate:** Any mutating or external-send tool (`send_customer_email`, `issue_storeops_refund`, `post_weekly_digest`) pauses in `pending_approval` with a Slack Block Kit Approve/Reject card; prompt injection cannot bypass human approval.
+- **Deterministic Human Approval Gate:** Any mutating or external-send tool (`send_customer_email`, `issue_storeops_refund`, `post_weekly_digest`) pauses in `pending_approval` with a Slack card that shows exactly what will run. Only people on the approver list can press **Approve** or **Reject**, and the card is replaced with who decided and what happened.
 - **Cost Ledger, Traces & Workbench UI:** Tracks per-agent input/output tokens, estimated USD cost, and execution traces in Postgres, surfaced in a built-in Slack Workbench UI at `/`.
 
 ## Architecture
@@ -22,37 +24,45 @@ Incoming Slack messages verify `X-Slack-Signature` (or workbench API key), route
 
 ## Quick Start
 ```bash
-cp .env.example .env
-docker compose up -d --build
+cp .env.example .env   # then update .env for your own configuration
+docker compose up -d --build --wait
 uv run python scripts/smoke.py
 ```
+Open <http://127.0.0.1:8000> for the workbench. It runs on offline rules, with no keys. To use Claude and a real Slack workspace, see [docs/deploying.md](docs/deploying.md).
+
+The numbers below come from the offline rules. Claude and a real Slack workspace are covered by tests with stand-ins, not yet by a live run.
 
 ## Failure Modes
 | Failure / Edge Case | Handling |
 |---|---|
-| Invalid `X-Slack-Signature` HMAC | Rejected with HTTP `401` before processing |
+| Invalid or old `X-Slack-Signature` | Rejected with HTTP `401` before processing |
+| Someone outside `SLACK_APPROVER_IDS` presses a button | Only they see a refusal; the request stays pending |
+| Two people press, or one person presses twice | A row lock lets the first decision through; the second is told it's already decided |
+| A card from before the database was reset | Says it has expired and runs nothing, because the button carries the request it was posted for |
+| Slack's three-second limit | Events are acknowledged first and handled afterwards; repeats of the same event are ignored |
+| Claude declines, times out or is down | Declined requests run again on a fallback model and other errors are retried; after that the person is asked to try again |
 | Prompt injection asking to skip approval | Ignored; Python `APPROVAL_REQUIRED_TOOLS` gate still enforces `pending_approval` |
 | Specialist attempts disallowed tool | Rejected by `AGENT_TOOL_ALLOWLIST` with `ValidationError` |
 | Human rejects proposed action | Status marked `rejected`; external write is permanently blocked |
 | Duplicate `request_id` | Returns existing pending approval record idempotently |
 
-## Numbers (Measured 2026-12-18, Offline Suite)
+## Numbers (Measured 2026-12-20, Offline Suite)
 | Metric | Result |
 |---|---|
-| Unit & integration tests | 7 passed |
-| Branch coverage | 80.97% (gate >= 80%) |
+| Unit & integration tests | 43 passed, plus 1 on real PostgreSQL |
+| Branch coverage | 89% (gate >= 80%) |
 | Multi-agent routing & approval evals | 20 / 20 passed (100.0%) |
-| Avg offline latency | 5.25 ms |
-| Simulated 20-scenario token cost | $0.053580 |
+| Avg offline latency | 8.19 ms |
+| Simulated 20-scenario token cost | $0.035720 |
 
 ## Tech Stack
-Python 3.12, `uv`, FastAPI, SQLAlchemy 2.x, Alembic, PostgreSQL 16, Pydantic v2, Anthropic Claude Messages API, Slack Events & Block Kit, Docker, Terraform, GitHub Actions.
+Python 3.12, `uv`, FastAPI, SQLAlchemy 2.x, Alembic, PostgreSQL 16, Pydantic v2, Claude Messages API (official Python SDK, structured outputs), Slack Events & Block Kit, Docker, Terraform, GitHub Actions.
 
 ## Project Structure
 - `src/ops_team/` — FastAPI API, orchestrator, versioned skills (`skills/*.md`), Claude providers, Slack transport, workbench UI
 - `migrations/` — Alembic schema & least-privilege `opsteam_rw` role
 - `evals/` — 20-scenario routing/approval benchmark (`scenarios.json`) and measured results (`latest_results.json`)
-- `docs/specs/`, `docs/plans/`, `docs/adr/` — accepted design spec, implementation plan, and 5 ADRs
+- `docs/specs/`, `docs/plans/`, `docs/adr/` — accepted design spec, implementation plan, and 6 ADRs
 - `infra/` — Azure Container Apps Terraform with Postgres 16 sidecar
 
 ## ADRs & Design Docs
@@ -63,13 +73,14 @@ Python 3.12, `uv`, FastAPI, SQLAlchemy 2.x, Alembic, PostgreSQL 16, Pydantic v2,
 - `docs/adr/0003-simulator-and-live-slack-transport.md`
 - `docs/adr/0004-per-agent-cost-and-trace-ledger.md`
 - `docs/adr/0005-azure-postgres-sidecar-and-least-privilege-roles.md`
+- `docs/adr/0006-slack-buttons-approver-list-and-request-binding.md`
 
 ## Deploy to Azure
-Provision the Azure Container App (with Postgres 16 sidecar and `min_replicas = 0`) from `infra/` via `terraform init && terraform apply` (set `budget_contact_emails` in a git-ignored `terraform.tfvars` so the $20/$40 budget alerts reach you), then push a semantic version tag (`git tag v1.0.0 && git push origin v1.0.0`) to trigger `.github/workflows/deploy.yml` (GHCR push, Azure OIDC update, and `/health` + smoke verification). Tear down all cloud resources cleanly at any time with `terraform destroy` inside `infra/`.
+Terraform in `infra/` and the **Deploy** workflow (passwordless GitHub sign-in) put the app on Azure Container Apps. [docs/deploying.md](docs/deploying.md) has the steps, including the Slack app settings.
 
 ## Possible Next Steps
+- Run approved actions against real systems; today an approval records what would run, and no email or refund is sent.
 - Connect live `storeops-mcp` HTTP tool calls for real-time order lookups inside `support_replies`.
-- Wire Slack interactive Block Kit webhook (`/slack/interactions`) to a live workspace app.
 
 ## Production & Engineering Standards
 - **Privacy-Safe Structured Logging:** A shared redaction filter ([`log_setup.py`](src/ops_team/log_setup.py)) scrubs URL query strings, `Authorization` headers, API keys, emails, and phone numbers before log emission, verified by unit tests ([`test_logging.py`](tests/unit/test_logging.py)).

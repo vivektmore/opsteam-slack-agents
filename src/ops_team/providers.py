@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 from decimal import Decimal
-from typing import Protocol
+from typing import Literal, Protocol
 
-import httpx
+import anthropic
+from pydantic import BaseModel
+from pydantic import ValidationError as PydanticValidationError
 
 from ops_team.config import Settings
 from ops_team.errors import ProviderError
@@ -16,9 +17,9 @@ from ops_team.models import AgentName, SpecialistProposal
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _ORDER_RE = re.compile(r"ORD-\d+", re.IGNORECASE)
 
-# Approximate Sonnet-class token pricing (USD per 1M tokens)
-INPUT_RATE_PER_M = Decimal("3.00")
-OUTPUT_RATE_PER_M = Decimal("15.00")
+# Claude Sonnet 5.5 list prices (USD per 1M tokens); change them with ANTHROPIC_MODEL.
+INPUT_RATE_PER_M = Decimal("2.00")
+OUTPUT_RATE_PER_M = Decimal("10.00")
 
 
 def estimate_cost_usd(input_tokens: int, output_tokens: int) -> Decimal:
@@ -45,7 +46,7 @@ class ClaudeProvider(Protocol):
 class FakeClaudeProvider:
     """Deterministic zero-key multi-agent provider for tests, evals, and local runs."""
 
-    model_name = "fake-claude-sonnet-4"
+    model_name = "fake-claude-sonnet"
 
     def route(self, text: str, skill_text: str) -> tuple[AgentName, int, int]:
         lower = text.lower()
@@ -150,55 +151,67 @@ class FakeClaudeProvider:
         )
 
 
-class AnthropicClaudeProvider:
-    """Anthropic Messages API provider for live Claude runs."""
+class _RouteChoice(BaseModel):
+    agent: Literal["sales_followup", "support_replies", "weekly_reporting"]
 
-    def __init__(self, settings: Settings) -> None:
+
+class _SendCustomerEmail(BaseModel):
+    tool_name: Literal["send_customer_email"]
+    to: str
+    subject: str
+    body: str
+
+
+class _IssueStoreopsRefund(BaseModel):
+    tool_name: Literal["issue_storeops_refund"]
+    order_id: str
+    reason: str
+
+
+class _PostWeeklyDigest(BaseModel):
+    tool_name: Literal["post_weekly_digest"]
+    channel: str
+    digest_text: str
+
+
+class _SpecialistAnswer(BaseModel):
+    reply_text: str
+    action: _SendCustomerEmail | _IssueStoreopsRefund | _PostWeeklyDigest | None
+
+
+class AnthropicClaudeProvider:
+    """Claude Messages API with structured outputs, so every answer fits a schema."""
+
+    def __init__(self, settings: Settings, client: anthropic.Anthropic | None = None) -> None:
         api_key = settings.anthropic_api_key.get_secret_value()
         if not api_key:
             raise ProviderError("ANTHROPIC_API_KEY is required when PROVIDER=anthropic")
-        self._api_key = api_key
+        # The SDK retries rate limits, timeouts and server errors itself.
+        self._client = client or anthropic.Anthropic(api_key=api_key, timeout=30.0, max_retries=2)
         self.model_name = settings.anthropic_model
 
-    def _call_json(self, system: str, user: str) -> tuple[dict[str, object], int, int]:
-        headers = {
-            "x-api-key": self._api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-        }
-        payload = {
-            "model": self.model_name,
-            "max_tokens": 512,
-            "system": system,
-            "messages": [{"role": "user", "content": user}],
-        }
+    def _ask[T: BaseModel](self, system: str, user: str, schema: type[T]) -> tuple[T, int, int]:
         try:
-            with httpx.Client(timeout=30.0) as client:
-                resp = client.post(
-                    "https://api.anthropic.com/v1/messages", json=payload, headers=headers
-                )
-                resp.raise_for_status()
-                body = resp.json()
-            text = body["content"][0]["text"]
-            usage = body.get("usage", {})
-            return (
-                json.loads(text),
-                int(usage.get("input_tokens", 0)),
-                int(usage.get("output_tokens", 0)),
+            message = self._client.beta.messages.parse(
+                model=self.model_name,
+                max_tokens=4096,
+                system=system,
+                messages=[{"role": "user", "content": user}],
+                output_format=schema,
+                output_config={"effort": "low"},
+                # A request the model declines runs again on the model Anthropic suggests for it.
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
             )
-        except Exception as exc:
-            raise ProviderError(f"Anthropic API call failed: {exc}") from exc
+        except (anthropic.APIError, PydanticValidationError) as exc:
+            raise ProviderError(f"Claude call failed: {type(exc).__name__}") from exc
+        if message.parsed_output is None:
+            raise ProviderError(f"Claude gave no usable answer: {message.stop_reason}")
+        return message.parsed_output, message.usage.input_tokens, message.usage.output_tokens
 
     def route(self, text: str, skill_text: str) -> tuple[AgentName, int, int]:
-        data, in_tok, out_tok = self._call_json(
-            f"{skill_text}\n"
-            'Return JSON: {"agent": "sales_followup|support_replies|weekly_reporting"}',
-            text,
-        )
-        raw = str(data.get("agent", "sales_followup"))
-        if raw not in {"sales_followup", "support_replies", "weekly_reporting"}:
-            raw = "sales_followup"
-        return (raw, in_tok, out_tok)  # type: ignore[return-value]
+        choice, in_tok, out_tok = self._ask(skill_text, text, _RouteChoice)
+        return choice.agent, in_tok, out_tok
 
     def run_specialist(
         self,
@@ -207,14 +220,23 @@ class AnthropicClaudeProvider:
         skill_text: str,
         kb_context: str,
     ) -> SpecialistProposal:
-        data, in_tok, out_tok = self._call_json(
-            f"{skill_text}\nKB Context: {kb_context}\n"
-            "Return JSON matching SpecialistProposal (reply_text, tool_name, tool_args).",
+        answer, in_tok, out_tok = self._ask(
+            f"{skill_text}\n"
+            f"Knowledge base articles (search_kb has already run): {kb_context}\n"
+            "Set `action` only when the request asks for one of your tools to be used; otherwise "
+            "leave it null and answer in `reply_text`. An action waits for a person's approval, "
+            "so `reply_text` says what is proposed, never that it is done.",
             text,
+            _SpecialistAnswer,
         )
-        data["input_tokens"] = in_tok
-        data["output_tokens"] = out_tok
-        return SpecialistProposal.model_validate(data)
+        args = answer.action.model_dump() if answer.action else {}
+        return SpecialistProposal(
+            reply_text=answer.reply_text,
+            tool_name=args.pop("tool_name", None),
+            tool_args=args,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+        )
 
 
 def build_provider(settings: Settings) -> ClaudeProvider:

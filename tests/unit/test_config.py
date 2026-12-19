@@ -31,8 +31,20 @@ def test_live_slack_needs_real_signing_secret_and_token() -> None:
         slack_transport="live",
         slack_signing_secret="s" * 32,
         slack_bot_token="xoxb-test",
+        slack_approver_ids="U0ONE, U0TWO,",
     )
     assert cfg.slack_transport == "live"
+    assert cfg.approver_ids == {"U0ONE", "U0TWO"}
+
+
+def test_live_slack_needs_an_approver_list() -> None:
+    with pytest.raises(ValidationError, match="SLACK_APPROVER_IDS"):
+        Settings(  # type: ignore[call-arg]
+            _env_file=None,
+            slack_transport="live",
+            slack_signing_secret="s" * 32,
+            slack_bot_token="xoxb-test",
+        )
 
 
 def test_project_files_are_found_from_the_working_directory_or_the_checkout(tmp_path: Path) -> None:

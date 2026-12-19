@@ -1,16 +1,30 @@
 terraform {
-  required_version = ">= 1.7.0"
+  required_version = ">= 1.6"
+
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
       version = "~> 5.16"
     }
+    azuread = {
+      source  = "hashicorp/azuread"
+      version = "~> 3.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.0"
+    }
   }
 }
 
 provider "azurerm" {
+  subscription_id = var.subscription_id
   features {}
 }
+
+provider "azuread" {}
+
+data "azuread_client_config" "current" {}
 
 locals {
   common_tags = {
@@ -21,16 +35,28 @@ locals {
 }
 
 resource "azurerm_resource_group" "main" {
-  name     = var.resource_group_name
+  name     = "rg-opsteam-slack-agents"
   location = var.location
-  tags     = local.common_tags
+  tags     = merge(local.common_tags, var.tags)
+}
+
+resource "azurerm_log_analytics_workspace" "main" {
+  name                = "log-opsteam-slack-agents"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  daily_quota_gb      = 0.5
+  tags                = merge(local.common_tags, var.tags)
 }
 
 resource "azurerm_container_app_environment" "main" {
-  name                = "cae-swanvik-ops-team"
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
-  tags                = local.common_tags
+  name                       = "cae-opsteam-slack-agents"
+  location                   = azurerm_resource_group.main.location
+  resource_group_name        = azurerm_resource_group.main.name
+  logs_destination           = "log-analytics"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+  tags                       = merge(local.common_tags, var.tags)
 
   workload_profile {
     name                  = "Consumption"
@@ -38,41 +64,73 @@ resource "azurerm_container_app_environment" "main" {
   }
 }
 
+resource "random_password" "db_admin" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "db_app" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "api_key" {
+  length  = 32
+  special = false
+}
+
+# Postgres runs as a sidecar on EmptyDir so idle cost stays near zero.
+# On cold start the app container migrates and seeds the database before serving traffic.
 resource "azurerm_container_app" "app" {
-  name                         = "ca-swanvik-ops-team"
+  name                         = "ca-opsteam-slack-agents"
   container_app_environment_id = azurerm_container_app_environment.main.id
   resource_group_name          = azurerm_resource_group.main.name
   revision_mode                = "Single"
   workload_profile_name        = "Consumption"
-  tags                         = local.common_tags
+  tags                         = merge(local.common_tags, var.tags)
 
   secret {
     name  = "api-key"
-    value = var.api_key
+    value = random_password.api_key.result
   }
 
   secret {
     name  = "pg-admin-pw"
-    value = var.postgres_admin_password
+    value = random_password.db_admin.result
   }
 
   secret {
     name  = "pg-app-pw"
-    value = var.postgres_app_password
+    value = random_password.db_app.result
   }
 
   secret {
     name  = "database-url-admin"
-    value = "postgresql+psycopg://opsteam:${var.postgres_admin_password}@127.0.0.1:5432/opsteam"
+    value = "postgresql+psycopg://opsteam:${random_password.db_admin.result}@127.0.0.1:5432/opsteam"
   }
 
   secret {
     name  = "database-url-app"
-    value = "postgresql+psycopg://opsteam_app:${var.postgres_app_password}@127.0.0.1:5432/opsteam"
+    value = "postgresql+psycopg://opsteam_app:${random_password.db_app.result}@127.0.0.1:5432/opsteam"
+  }
+
+  secret {
+    name  = "anthropic-api-key"
+    value = var.anthropic_api_key != "" ? var.anthropic_api_key : "unset"
+  }
+
+  secret {
+    name  = "slack-bot-token"
+    value = var.slack_bot_token != "" ? var.slack_bot_token : "unset"
+  }
+
+  secret {
+    name  = "slack-signing-secret"
+    value = var.slack_signing_secret != "" ? var.slack_signing_secret : "unset"
   }
 
   template {
-    min_replicas = 0
+    min_replicas = var.min_replicas
     max_replicas = 1
 
     volume {
@@ -102,6 +160,7 @@ resource "azurerm_container_app" "app" {
         name  = "PGDATA"
         value = "/var/lib/postgresql/data/pgdata"
       }
+
       volume_mounts {
         name = "pgdata"
         path = "/var/lib/postgresql/data"
@@ -110,7 +169,7 @@ resource "azurerm_container_app" "app" {
 
     container {
       name   = "app"
-      image  = var.container_image
+      image  = var.image
       cpu    = 0.5
       memory = "1Gi"
 
@@ -120,11 +179,31 @@ resource "azurerm_container_app" "app" {
       }
       env {
         name  = "PROVIDER"
-        value = "fake"
+        value = var.provider_mode
+      }
+      env {
+        name        = "ANTHROPIC_API_KEY"
+        secret_name = "anthropic-api-key"
+      }
+      env {
+        name  = "ANTHROPIC_MODEL"
+        value = var.anthropic_model
       }
       env {
         name  = "SLACK_TRANSPORT"
-        value = "simulator"
+        value = var.slack_transport
+      }
+      env {
+        name        = "SLACK_BOT_TOKEN"
+        secret_name = "slack-bot-token"
+      }
+      env {
+        name        = "SLACK_SIGNING_SECRET"
+        secret_name = "slack-signing-secret"
+      }
+      env {
+        name  = "SLACK_APPROVER_IDS"
+        value = join(",", var.slack_approver_ids)
       }
       env {
         name        = "API_KEY"
@@ -165,14 +244,48 @@ resource "azurerm_container_app" "app" {
 
   lifecycle {
     ignore_changes = [template[0].container[1].image]
+
+    # "unset" would start the app and then fail on the first message.
+    precondition {
+      condition     = var.provider_mode != "anthropic" || var.anthropic_api_key != ""
+      error_message = "provider_mode = anthropic needs anthropic_api_key."
+    }
+    precondition {
+      condition     = var.slack_transport != "live" || (var.slack_bot_token != "" && var.slack_signing_secret != "" && length(var.slack_approver_ids) > 0)
+      error_message = "slack_transport = live needs slack_bot_token, slack_signing_secret and slack_approver_ids."
+    }
   }
+}
+
+resource "azuread_application" "deploy" {
+  display_name = "sp-opsteam-slack-agents-deploy"
+  owners       = [data.azuread_client_config.current.object_id]
+}
+
+resource "azuread_service_principal" "deploy" {
+  client_id = azuread_application.deploy.client_id
+  owners    = [data.azuread_client_config.current.object_id]
+}
+
+resource "azuread_application_federated_identity_credential" "github_production" {
+  application_id = azuread_application.deploy.id
+  display_name   = "github-production"
+  audiences      = ["api://AzureADTokenExchange"]
+  issuer         = "https://token.actions.githubusercontent.com"
+  subject        = "repo:${var.github_repo}:environment:production"
+}
+
+resource "azurerm_role_assignment" "deploy_contributor" {
+  scope                = azurerm_resource_group.main.id
+  role_definition_name = "Contributor"
+  principal_id         = azuread_service_principal.deploy.object_id
 }
 
 # Budget alerts on this project's resource group, set before the first deploy.
 resource "azurerm_consumption_budget_resource_group" "monthly" {
   name              = "budget-${azurerm_resource_group.main.name}"
   resource_group_id = azurerm_resource_group.main.id
-  amount            = var.monthly_budget_usd
+  amount            = var.monthly_budget_amount
   time_grain        = "Monthly"
 
   time_period {

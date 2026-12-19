@@ -19,11 +19,13 @@ Swanvik Group is a fictional company; all Slack channels, customers and orders a
 - `migrations/` — Alembic migrations (never edit existing versions; add a new one)
 - `tests/` — `unit/`, `integration/` (Postgres via Testcontainers), `e2e/` (compose stack)
 - `evals/` — routing and prompt-injection scenarios and latest results
-- `infra/` — Terraform for Azure Container Apps; `docs/adr/` — decisions; `docs/specs/`, `docs/plans/` — design and plan
+- `infra/` — Terraform for Azure Container Apps (`docs/deploying.md`); `docs/adr/` — decisions; `docs/specs/`, `docs/plans/` — design and plan
 
 ## Conventions
 - Tool allowlists and `APPROVAL_REQUIRED_TOOLS` live in `skills.py` and are enforced in Python; never rely on prompt text for them.
 - Slack requests are HMAC-verified and rejected when older than five minutes; the bot ignores its own messages and Slack retries of a handled event.
+- Buttons: only `SLACK_APPROVER_IDS` may decide, and a press must carry the request ID of the stored approval. Never decide from the number alone.
+- Text from people or the model goes through `escape_mrkdwn()` before Slack and `esc()` before the page.
 - Secrets are `SecretStr`; `APP_ENV=production` and `SLACK_TRANSPORT=live` refuse the public local defaults in `.env.example`.
 - Tests and evals use the fake provider and the simulator transport; never call Anthropic or Slack in CI.
 - Logging is JSON on stderr through `log_setup.py` redaction; pass `log_config=None` to `uvicorn.run`.
