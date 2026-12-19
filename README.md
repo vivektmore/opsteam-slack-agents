@@ -71,6 +71,16 @@ Provision the Azure Container App (with Postgres 16 sidecar and `min_replicas = 
 - Connect live `storeops-mcp` HTTP tool calls for real-time order lookups inside `support_replies`.
 - Wire Slack interactive Block Kit webhook (`/slack/interactions`) to a live workspace app.
 
+## Production & Engineering Standards
+- **Privacy-Safe Structured Logging:** A shared redaction filter ([`log_setup.py`](src/ops_team/log_setup.py)) scrubs URL query strings, `Authorization` headers, API keys, emails, and phone numbers before log emission, verified by unit tests ([`test_logging.py`](tests/unit/test_logging.py)).
+- **Code-Enforced Tool Allowlists & Human Approval Gates:** Per-agent `AGENT_TOOL_ALLOWLIST`, `APPROVAL_REQUIRED_TOOLS`, and `X-Slack-Signature` HMAC verification are enforced deterministically in Python ([`orchestrator.py`](src/ops_team/orchestrator.py), [`slack_transport.py`](src/ops_team/slack_transport.py)) so untrusted prompts cannot bypass Slack Block Kit sign-off.
+- **Versioned Skills & Cost/Trace Ledger:** Specialist prompts live as versioned Markdown files ([`skills/`](src/ops_team/skills/)) and every run logs per-agent tokens, estimated USD cost, and execution traces to PostgreSQL.
+- **Automated Quality Gates & Offline Evals:** Every pull request runs `ruff`, `mypy --strict`, `pytest` (`>= 80%` branch coverage gate), real PostgreSQL tests, 20 routing and prompt-injection approval scenarios ([`evals/scenarios.json`](evals/scenarios.json)), `gitleaks`, Docker build verification, and Terraform validation ([`ci.yml`](.github/workflows/ci.yml)).
+- **Least-Privilege Data & Zero-Secret Azure Delivery:** Database migrations ([`migrations/`](migrations/)) enforce a least-privilege application role, `compose.yaml` binds ports strictly to `127.0.0.1`, and [`deploy.yml`](.github/workflows/deploy.yml) gates releases on CI using passwordless Azure OIDC against [`infra/`](infra/) Terraform.
+
+## Adapting This for Your Team
+This codebase is structured for fast multi-agent customization: define your own specialist roles and Markdown skills under `src/ops_team/skills/`, plug in your CRM, helpdesk, or MCP tools behind each specialist's allowlist, configure which actions require Slack Block Kit approval and cost caps, and deploy directly into your Azure subscription via `infra/`.
+
 ---
 *All company names, Slack channels, customers, orders, and contacts belong to fictional Swanvik Group and use synthetic data.*
 
