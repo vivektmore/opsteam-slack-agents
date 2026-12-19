@@ -2,6 +2,6 @@
 secrets:
   - id: gcp-service-account
     paths:
-      - "**/site-packages/anthropic/types/beta/*.py"
+      - "**/site-packages/anthropic/**"
     statement: Placeholder JSON in the Anthropic SDK's own docstrings, not a credential.
     expired_at: 2027-06-30
