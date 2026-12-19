@@ -41,6 +41,7 @@
   </main>
   <footer>All company names, Slack channels, customers, and orders belong to fictional Swanvik Group and use synthetic data.</footer>
   <script>
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
     const key = () => document.getElementById('apiKey').value;
     async function sendMsg() {
       await fetch('/api/v1/team/message', {
@@ -72,10 +73,11 @@
       document.getElementById('costs').textContent = JSON.stringify(costs, null, 2);
       document.getElementById('approvals').innerHTML = approvals.map(a => `
         <div class="card">
-          <strong>#${a.approval_id} [${a.agent_name}] -> ${a.tool_name}</strong>
-          <span class="badge">${a.status}</span>
-          <div>${a.summary}</div>
-          ${a.execution_result ? `<div style="font-size:13px;color:#334155;">Result: ${a.execution_result}</div>` : ''}
+          <strong>#${a.approval_id} [${esc(a.agent_name)}] -> ${esc(a.tool_name)}</strong>
+          <span class="badge">${esc(a.status)}</span>
+          <div>${esc(a.summary)}</div>
+          <pre style="white-space:pre-wrap;font-size:12px;">${esc(JSON.stringify(a.tool_args, null, 2))}</pre>
+          ${a.execution_result ? `<div style="font-size:13px;color:#334155;">Result: ${esc(a.execution_result)}</div>` : ''}
           ${a.status === 'pending_approval' ? `<div style="margin-top:8px;"><button onclick="decide(${a.approval_id},'approve')">Approve</button><button class="reject" onclick="decide(${a.approval_id},'reject')">Reject</button></div>` : ''}
         </div>`).join('');
     }

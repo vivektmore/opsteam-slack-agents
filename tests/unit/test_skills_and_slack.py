@@ -52,9 +52,15 @@ def test_slack_signature_and_blocks() -> None:
     )
 
     blocks = build_approval_blocks(
-        approval_id=1, agent_name="support_replies", tool_name="issue_storeops_refund", summary="ok"
+        approval_id=1,
+        agent_name="support_replies",
+        tool_name="issue_storeops_refund",
+        summary="ok",
+        request_id="Ev1",
+        tool_args={"order_id": "ORD-1042"},
     )
-    assert len(blocks) == 2
+    assert [b["type"] for b in blocks] == ["section", "section", "actions"]
+    assert "ORD-1042" in blocks[1]["text"]["text"]
 
 
 def test_provider_and_transport_builders() -> None:
@@ -68,7 +74,7 @@ def test_provider_and_transport_builders() -> None:
     with pytest.raises(PydanticValidationError, match="SLACK_SIGNING_SECRET"):
         Settings(slack_transport="live", slack_bot_token="xoxb-test")
 
-    assert str(estimate_cost_usd(1000, 1000)) == "0.018000"
+    assert str(estimate_cost_usd(1000, 1000)) == "0.012000"
 
 
 def test_live_transport_raises_when_slack_answers_ok_false(
@@ -91,7 +97,37 @@ def test_live_transport_raises_when_slack_answers_ok_false(
             slack_transport="live",
             slack_bot_token="xoxb-test",
             slack_signing_secret="s" * 32,
+            slack_approver_ids="U0APPROVER",
         )
     )
     with pytest.raises(ProviderError, match="channel_not_found"):
         transport.post_message("#ops", "hello")
+
+
+def test_live_transport_answers_only_slack_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    from ops_team.slack_transport import LiveSlackTransport
+
+    calls: list[tuple[str, dict[str, object]]] = []
+
+    def fake_post(self: httpx.Client, url: str, **kwargs: dict[str, object]) -> httpx.Response:
+        calls.append((url, kwargs["json"]))
+        return httpx.Response(500, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    transport = LiveSlackTransport(
+        Settings(
+            slack_transport="live",
+            slack_bot_token="xoxb-test",
+            slack_signing_secret="s" * 32,
+            slack_approver_ids="U0APPROVER",
+        )
+    )
+    transport.respond("https://example.com/steal", "hi", replace_card=True)
+    assert calls == []
+    # A failure here is logged, not raised: the decision is already stored.
+    transport.respond("https://hooks.slack.com/actions/1", "done", replace_card=True)
+    transport.respond("https://hooks.slack.com/actions/1", "no", replace_card=False)
+    assert calls[0][1]["replace_original"] is True
+    assert calls[1][1]["response_type"] == "ephemeral"

@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (git-ignored), then replace every value with your own.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "eastus2"
+image           = "ghcr.io/<owner>/opsteam-slack-agents:sha-<commit>"
+github_repo     = "<owner>/opsteam-slack-agents"
+
+# In your subscription's billing currency (USD, EUR, INR, ...); alerts at 50% and 100%
+monthly_budget_amount = 40
+budget_contact_emails = ["you@example.com"]
+
+# Claude: leave out to keep the free offline rules
+# provider_mode     = "anthropic"
+# anthropic_api_key = "<key>"
+
+# Slack: leave out to use only the built-in workbench page
+# slack_transport      = "live"
+# slack_bot_token      = "<bot token>"
+# slack_signing_secret = "<signing secret>"
+# slack_approver_ids   = ["U0123ABCD"]
+# min_replicas         = 1

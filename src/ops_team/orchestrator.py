@@ -65,6 +65,8 @@ class OpsTeamOrchestrator:
                     agent_name=existing_approval.agent_name,
                     tool_name=existing_approval.tool_name,
                     summary=existing_approval.summary,
+                    request_id=existing_approval.request_id,
+                    tool_args=json.loads(existing_approval.tool_args_json),
                 )
                 return TeamMessageOutcome(
                     request_id=req.request_id,
@@ -167,6 +169,8 @@ class OpsTeamOrchestrator:
                     agent_name=specialist,
                     tool_name=tool_name,
                     summary=proposal.reply_text,
+                    request_id=req.request_id,
+                    tool_args=proposal.tool_args,
                 )
                 self._slack.post_message(req.channel_id, proposal.reply_text, blocks=blocks)
                 logger.info(
@@ -192,11 +196,24 @@ class OpsTeamOrchestrator:
                 reply_text=proposal.reply_text,
             )
 
-    def decide_approval(self, approval_id: int, req: ApprovalDecisionRequest) -> ApprovalOutcome:
+    def decide_approval(
+        self,
+        approval_id: int,
+        req: ApprovalDecisionRequest,
+        *,
+        request_id: str | None = None,
+        announce: bool = True,
+    ) -> ApprovalOutcome:
+        """Approve or reject once.
+
+        `request_id` ties a Slack card to the request it was posted for: approval numbers start
+        again when the database is recreated, so the number alone could match a newer request.
+        `announce=False` is for callers that show the result themselves, such as the Slack card.
+        """
         with session_scope(self._session_factory) as session:
             # Row lock so two concurrent decisions can't both execute the tool.
             rec = session.get(ApprovalRequestRecord, approval_id, with_for_update=True)
-            if rec is None:
+            if rec is None or (request_id is not None and rec.request_id != request_id):
                 raise NotFoundError(f"Approval {approval_id} not found")
             if rec.status != "pending_approval":
                 raise ValidationError(f"Approval {approval_id} already decided ({rec.status})")
@@ -207,19 +224,17 @@ class OpsTeamOrchestrator:
             if req.decision == "reject":
                 rec.status = "rejected"
                 rec.execution_result = "Blocked by human reviewer."
-                self._slack.post_message(
-                    rec.channel_id,
-                    f"Approval #{rec.id} (`{rec.tool_name}`) rejected by {req.decided_by}.",
-                )
             else:
                 rec.status = "approved"
                 args = json.loads(rec.tool_args_json)
                 rec.execution_result = (
                     f"Executed {rec.tool_name} with args={json.dumps(args, sort_keys=True)}"
                 )
+
+            if announce:
                 self._slack.post_message(
                     rec.channel_id,
-                    f"Approval #{rec.id} (`{rec.tool_name}`) approved by {req.decided_by}. "
+                    f"Approval #{rec.id} (`{rec.tool_name}`) {rec.status} by {req.decided_by}. "
                     f"{rec.execution_result}",
                 )
 
