@@ -1,6 +1,6 @@
 # Implementation Plan — Swanvik Ops Team (`opsteam-slack-agents`)
 
-> Companion to `docs/specs/2026-12-18-slack-agent-team-design.md`.
+> Companion to `docs/specs/2026-12-18-opsteam-slack-agents-design.md`.
 
 ## Phase 1: Schema, Skills & Configuration
 - Initialize `pyproject.toml` (Python 3.12, `uv`, `ruff`, `mypy --strict`, `pytest-cov >= 80%`).
