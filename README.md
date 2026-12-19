@@ -1,4 +1,4 @@
-# Swanvik Ops Team (`slack-agent-team`)
+# Swanvik Ops Team (`opsteam-slack-agents`)
 
 Multi-agent Slack operations team for **Swanvik Group**: a lead router delegates Slack requests to three Claude specialist agents (`sales_followup`, `support_replies`, `weekly_reporting`) with versioned Markdown skills, deterministic Slack Block Kit human approvals for all external writes, a shared knowledge base, per-agent cost tracking, and eval traces.
 

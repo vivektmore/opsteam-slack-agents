@@ -696,7 +696,7 @@ wheels = [
 ]
 
 [[package]]
-name = "slack-agent-team"
+name = "opsteam-slack-agents"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

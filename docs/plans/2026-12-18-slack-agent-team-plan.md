@@ -1,4 +1,4 @@
-# Implementation Plan — Swanvik Ops Team (`slack-agent-team`)
+# Implementation Plan — Swanvik Ops Team (`opsteam-slack-agents`)
 
 > Companion to `docs/specs/2026-12-18-slack-agent-team-design.md`.
 
