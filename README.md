@@ -56,8 +56,8 @@ Python 3.12, `uv`, FastAPI, SQLAlchemy 2.x, Alembic, PostgreSQL 16, Pydantic v2,
 - `infra/` — Azure Container Apps Terraform with Postgres 16 sidecar
 
 ## ADRs & Design Docs
-- Design Spec: `docs/specs/2026-12-18-slack-agent-team-design.md`
-- Implementation Plan: `docs/plans/2026-12-18-slack-agent-team-plan.md`
+- Design Spec: `docs/specs/2026-12-18-opsteam-slack-agents-design.md`
+- Implementation Plan: `docs/plans/2026-12-18-opsteam-slack-agents-plan.md`
 - `docs/adr/0001-explicit-router-and-specialist-skills.md`
 - `docs/adr/0002-deterministic-slack-approval-gate.md`
 - `docs/adr/0003-simulator-and-live-slack-transport.md`
