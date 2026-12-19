@@ -1,0 +1,7 @@
+# False positives only, each with a reason and an end date.
+secrets:
+  - id: gcp-service-account
+    paths:
+      - "**/site-packages/anthropic/types/beta/*.py"
+    statement: Placeholder JSON in the Anthropic SDK's own docstrings, not a credential.
+    expired_at: 2027-06-30
