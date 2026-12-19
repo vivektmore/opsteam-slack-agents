@@ -12,9 +12,3 @@ regexes = [
   '''opsteam_local_dev_password''',
   '''local-app-pw''',
 ]
-paths = [
-  '''\.env\.example$''',
-  '''compose\.yaml$''',
-  '''evals/scenarios\.json$''',
-  '''tests/.*''',
-]

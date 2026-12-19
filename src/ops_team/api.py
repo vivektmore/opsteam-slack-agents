@@ -1,9 +1,10 @@
-"""FastAPI HTTP API, Slack Events/Interactions webhooks, and Workbench UI."""
+"""FastAPI HTTP API, Slack Events webhook, and Workbench UI."""
 
 from __future__ import annotations
 
 import hmac
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ops_team.config import Settings
 from ops_team.db import build_engine, build_session_factory
-from ops_team.errors import NotFoundError, ValidationError
+from ops_team.errors import NotFoundError, ProviderError, ValidationError
 from ops_team.models import (
     ApprovalDecisionRequest,
     ApprovalOutcome,
@@ -24,6 +25,8 @@ from ops_team.models import (
 from ops_team.orchestrator import OpsTeamOrchestrator
 from ops_team.providers import ClaudeProvider, build_provider
 from ops_team.slack_transport import SlackTransport, build_slack_transport, verify_slack_signature
+
+logger = logging.getLogger("ops_team.api")
 
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 
@@ -48,7 +51,7 @@ def create_app(
     app = FastAPI(title="Swanvik Ops Team", version="0.1.0")
 
     def _require_key(x_api_key: str | None) -> None:
-        if not x_api_key or not hmac.compare_digest(x_api_key, cfg.api_key):
+        if not x_api_key or not hmac.compare_digest(x_api_key, cfg.api_key.get_secret_value()):
             raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
     @app.get("/", response_class=HTMLResponse)
@@ -80,7 +83,7 @@ def create_app(
     ) -> dict[str, Any]:
         raw_body = await request.body()
         if not verify_slack_signature(
-            signing_secret=cfg.slack_signing_secret,
+            signing_secret=cfg.slack_signing_secret.get_secret_value(),
             timestamp=x_slack_request_timestamp,
             raw_body=raw_body,
             signature=x_slack_signature,
@@ -90,15 +93,23 @@ def create_app(
         if payload.get("type") == "url_verification":
             return {"challenge": payload.get("challenge", "")}
         event = payload.get("event", {})
+        # Ignore the bot's own posts and edits/joins so it never answers itself in a loop.
+        if event.get("bot_id") or event.get("subtype"):
+            return {"ok": True, "ignored": True}
         text = str(event.get("text", "")).strip()
         if text:
-            outcome = orch.handle_message(
-                TeamMessageRequest(
-                    request_id=str(payload.get("event_id", "slack-evt")),
-                    channel_id=str(event.get("channel", "#ops-desk")),
-                    text=text,
+            try:
+                outcome = orch.handle_message(
+                    TeamMessageRequest(
+                        request_id=str(payload.get("event_id", "slack-evt")),
+                        channel_id=str(event.get("channel", "#ops-desk")),
+                        text=text,
+                    )
                 )
-            )
+            except (ValidationError, ProviderError) as exc:
+                # Answer 200 so Slack doesn't retry a request that will fail the same way.
+                logger.warning("slack_event_failed error=%s", type(exc).__name__)
+                return {"ok": False, "error": type(exc).__name__}
             return {"ok": True, "status": outcome.status, "routed_to": outcome.routed_to}
         return {"ok": True}
 
@@ -108,7 +119,12 @@ def create_app(
         x_api_key: str | None = Header(default=None),
     ) -> TeamMessageOutcome:
         _require_key(x_api_key)
-        return orch.handle_message(req)
+        try:
+            return orch.handle_message(req)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ProviderError as exc:
+            raise HTTPException(status_code=502, detail="Upstream provider failed") from exc
 
     @app.post("/api/v1/approvals/{approval_id}/decide", response_model=ApprovalOutcome)
     def decide_approval(
@@ -123,6 +139,8 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except ProviderError as exc:
+            raise HTTPException(status_code=502, detail="Upstream provider failed") from exc
 
     @app.get("/api/v1/approvals")
     def list_approvals(x_api_key: str | None = Header(default=None)) -> dict[str, Any]:

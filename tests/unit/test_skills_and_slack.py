@@ -4,6 +4,7 @@ import hashlib
 import hmac
 
 import pytest
+from pydantic import ValidationError as PydanticValidationError
 
 from ops_team.config import Settings
 from ops_team.errors import ProviderError
@@ -35,9 +36,19 @@ def test_slack_signature_and_blocks() -> None:
         "v0="
         + hmac.new(secret.encode(), f"v0:{ts}:{body.decode()}".encode(), hashlib.sha256).hexdigest()
     )
-    assert verify_slack_signature(signing_secret=secret, timestamp=ts, raw_body=body, signature=sig)
+    now = 1766000100.0
+    assert verify_slack_signature(
+        signing_secret=secret, timestamp=ts, raw_body=body, signature=sig, now=now
+    )
     assert not verify_slack_signature(
-        signing_secret=secret, timestamp=ts, raw_body=body, signature="v0=bad"
+        signing_secret=secret, timestamp=ts, raw_body=body, signature="v0=bad", now=now
+    )
+    # A correctly signed request replayed six minutes later is rejected.
+    assert not verify_slack_signature(
+        signing_secret=secret, timestamp=ts, raw_body=body, signature=sig, now=now + 360
+    )
+    assert not verify_slack_signature(
+        signing_secret=secret, timestamp="not-a-number", raw_body=body, signature=sig, now=now
     )
 
     blocks = build_approval_blocks(
@@ -48,13 +59,39 @@ def test_slack_signature_and_blocks() -> None:
 
 def test_provider_and_transport_builders() -> None:
     assert isinstance(build_provider(Settings(provider="fake")), FakeClaudeProvider)
-    with pytest.raises(ProviderError):
-        build_provider(Settings(provider="anthropic"))
+    with pytest.raises(PydanticValidationError, match="ANTHROPIC_API_KEY"):
+        Settings(provider="anthropic")
 
     assert isinstance(
         build_slack_transport(Settings(slack_transport="simulator")), SimulatorSlackTransport
     )
-    with pytest.raises(ProviderError):
-        build_slack_transport(Settings(slack_transport="live"))
+    with pytest.raises(PydanticValidationError, match="SLACK_SIGNING_SECRET"):
+        Settings(slack_transport="live", slack_bot_token="xoxb-test")
 
     assert str(estimate_cost_usd(1000, 1000)) == "0.018000"
+
+
+def test_live_transport_raises_when_slack_answers_ok_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import httpx
+
+    from ops_team.slack_transport import LiveSlackTransport
+
+    def fake_post(self: httpx.Client, url: str, **kwargs: object) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"ok": False, "error": "channel_not_found"},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    transport = LiveSlackTransport(
+        Settings(
+            slack_transport="live",
+            slack_bot_token="xoxb-test",
+            slack_signing_secret="s" * 32,
+        )
+    )
+    with pytest.raises(ProviderError, match="channel_not_found"):
+        transport.post_message("#ops", "hello")

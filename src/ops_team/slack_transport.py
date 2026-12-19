@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import time
 from typing import Any, Protocol
 
 import httpx
@@ -11,10 +12,25 @@ import httpx
 from ops_team.config import Settings
 from ops_team.errors import ProviderError
 
+SLACK_MAX_REQUEST_AGE_SECONDS = 300
+
 
 def verify_slack_signature(
-    *, signing_secret: str, timestamp: str, raw_body: bytes, signature: str
+    *,
+    signing_secret: str,
+    timestamp: str,
+    raw_body: bytes,
+    signature: str,
+    now: float | None = None,
 ) -> bool:
+    """Check Slack's v0 HMAC and reject requests older than five minutes (replay guard)."""
+    try:
+        sent_at = int(timestamp)
+    except ValueError:
+        return False
+    current = time.time() if now is None else now
+    if abs(current - sent_at) > SLACK_MAX_REQUEST_AGE_SECONDS:
+        return False
     basestring = f"v0:{timestamp}:{raw_body.decode('utf-8', errors='ignore')}".encode()
     digest = hmac.new(signing_secret.encode("utf-8"), basestring, hashlib.sha256).hexdigest()
     expected = f"v0={digest}"
@@ -83,9 +99,10 @@ class LiveSlackTransport:
     """Posts messages and Block Kit cards to Slack Web API."""
 
     def __init__(self, settings: Settings) -> None:
-        if not settings.slack_bot_token:
+        token = settings.slack_bot_token.get_secret_value()
+        if not token:
             raise ProviderError("SLACK_BOT_TOKEN is required when SLACK_TRANSPORT=live")
-        self._token = settings.slack_bot_token
+        self._token = token
 
     def post_message(
         self, channel_id: str, text: str, blocks: list[dict[str, Any]] | None = None
@@ -100,8 +117,12 @@ class LiveSlackTransport:
                     "https://slack.com/api/chat.postMessage", json=payload, headers=headers
                 )
                 resp.raise_for_status()
-        except Exception as exc:
-            raise ProviderError(f"Slack postMessage failed: {exc}") from exc
+                body = resp.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ProviderError(f"Slack postMessage failed: {type(exc).__name__}") from exc
+        # Slack reports most failures as HTTP 200 with ok=false.
+        if not body.get("ok", False):
+            raise ProviderError(f"Slack postMessage failed: {body.get('error', 'unknown_error')}")
 
 
 def build_slack_transport(settings: Settings) -> SlackTransport:
