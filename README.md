@@ -65,7 +65,7 @@ Python 3.12, `uv`, FastAPI, SQLAlchemy 2.x, Alembic, PostgreSQL 16, Pydantic v2,
 - `docs/adr/0005-azure-postgres-sidecar-and-least-privilege-roles.md`
 
 ## Deploy to Azure
-Provision the Azure Container App (with Postgres 16 sidecar and `min_replicas = 0`) from `infra/` via `terraform init && terraform apply`, then push a semantic version tag (`git tag v1.0.0 && git push origin v1.0.0`) to trigger `.github/workflows/deploy.yml` (GHCR push, Azure OIDC update, and `/health` + smoke verification). Tear down all cloud resources cleanly at any time with `terraform destroy` inside `infra/`.
+Provision the Azure Container App (with Postgres 16 sidecar and `min_replicas = 0`) from `infra/` via `terraform init && terraform apply` (set `budget_contact_emails` in a git-ignored `terraform.tfvars` so the $20/$40 budget alerts reach you), then push a semantic version tag (`git tag v1.0.0 && git push origin v1.0.0`) to trigger `.github/workflows/deploy.yml` (GHCR push, Azure OIDC update, and `/health` + smoke verification). Tear down all cloud resources cleanly at any time with `terraform destroy` inside `infra/`.
 
 ## Possible Next Steps
 - Connect live `storeops-mcp` HTTP tool calls for real-time order lookups inside `support_replies`.

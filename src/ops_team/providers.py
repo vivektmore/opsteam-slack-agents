@@ -154,9 +154,10 @@ class AnthropicClaudeProvider:
     """Anthropic Messages API provider for live Claude runs."""
 
     def __init__(self, settings: Settings) -> None:
-        if not settings.anthropic_api_key:
+        api_key = settings.anthropic_api_key.get_secret_value()
+        if not api_key:
             raise ProviderError("ANTHROPIC_API_KEY is required when PROVIDER=anthropic")
-        self._api_key = settings.anthropic_api_key
+        self._api_key = api_key
         self.model_name = settings.anthropic_model
 
     def _call_json(self, system: str, user: str) -> tuple[dict[str, object], int, int]:

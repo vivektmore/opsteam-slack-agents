@@ -77,6 +77,22 @@ class OpsTeamOrchestrator:
                     slack_blocks=blocks,
                 )
 
+            # A replayed request (e.g. a Slack retry) must not run or post again.
+            handled_by = session.scalar(
+                select(AgentTraceRecord.agent_name).where(
+                    AgentTraceRecord.request_id == req.request_id,
+                    AgentTraceRecord.agent_name != "lead_router",
+                )
+            )
+            if handled_by is not None:
+                return TeamMessageOutcome(
+                    request_id=req.request_id,
+                    channel_id=req.channel_id,
+                    routed_to=handled_by,
+                    status="completed",
+                    reply_text="Already handled.",
+                )
+
             # Step 1: Lead router
             t0 = time.perf_counter()
             router_skill = load_skill_text("lead_router")
@@ -178,7 +194,8 @@ class OpsTeamOrchestrator:
 
     def decide_approval(self, approval_id: int, req: ApprovalDecisionRequest) -> ApprovalOutcome:
         with session_scope(self._session_factory) as session:
-            rec = session.get(ApprovalRequestRecord, approval_id)
+            # Row lock so two concurrent decisions can't both execute the tool.
+            rec = session.get(ApprovalRequestRecord, approval_id, with_for_update=True)
             if rec is None:
                 raise NotFoundError(f"Approval {approval_id} not found")
             if rec.status != "pending_approval":
