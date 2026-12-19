@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/vivektmore/slack-agent-team
+  IMAGE: ghcr.io/vivektmore/opsteam-slack-agents
 
 jobs:
   ci:

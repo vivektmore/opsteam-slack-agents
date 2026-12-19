@@ -14,7 +14,7 @@ provider "azurerm" {
 
 locals {
   common_tags = {
-    project = "slack-agent-team"
+    project = "opsteam-slack-agents"
     env     = "prod"
     owner   = "vivek"
   }

@@ -1,4 +1,4 @@
-# CLAUDE.md — Swanvik Ops Team (`slack-agent-team`)
+# CLAUDE.md — Swanvik Ops Team (`opsteam-slack-agents`)
 
 Multi-agent Slack operations team: a lead router hands requests to three Claude specialists, with human approval for every external write.
 Swanvik Group is a fictional company; all Slack channels, customers and orders are synthetic.

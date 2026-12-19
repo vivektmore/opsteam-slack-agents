@@ -1,4 +1,4 @@
-# Design Spec — Swanvik Ops Team (`slack-agent-team`)
+# Design Spec — Swanvik Ops Team (`opsteam-slack-agents`)
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
