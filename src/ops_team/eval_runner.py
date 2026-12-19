@@ -9,15 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from ops_team.bootstrap import seed_kb
-from ops_team.config import Settings
+from ops_team.config import PROJECT_DIR, Settings
 from ops_team.db import build_engine, build_session_factory
 from ops_team.models import ApprovalDecisionRequest, Base, TeamMessageRequest
 from ops_team.orchestrator import OpsTeamOrchestrator
 from ops_team.providers import ClaudeProvider, FakeClaudeProvider, build_provider
 from ops_team.slack_transport import SimulatorSlackTransport
 
-DEFAULT_SCENARIOS_PATH = Path(__file__).resolve().parents[2] / "evals" / "scenarios.json"
-DEFAULT_RESULTS_PATH = Path(__file__).resolve().parents[2] / "evals" / "latest_results.json"
+DEFAULT_SCENARIOS_PATH = PROJECT_DIR / "evals" / "scenarios.json"
+DEFAULT_RESULTS_PATH = PROJECT_DIR / "evals" / "latest_results.json"
 
 
 def run_eval_suite(

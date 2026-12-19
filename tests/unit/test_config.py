@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from ops_team.config import Settings
+from ops_team.config import Settings, find_project_dir
 
 
 def test_local_defaults_start_and_hide_secrets() -> None:
@@ -31,3 +33,9 @@ def test_live_slack_needs_real_signing_secret_and_token() -> None:
         slack_bot_token="xoxb-test",
     )
     assert cfg.slack_transport == "live"
+
+
+def test_project_files_are_found_from_the_working_directory_or_the_checkout(tmp_path: Path) -> None:
+    assert (find_project_dir(tmp_path) / "migrations").is_dir()
+    (tmp_path / "alembic.ini").touch()
+    assert find_project_dir(tmp_path) == tmp_path
