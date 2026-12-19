@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -15,6 +14,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ops_team.db import session_scope
 from ops_team.errors import NotFoundError, ValidationError
+from ops_team.log_setup import JsonStderrFormatter as JsonStderrFormatter
+from ops_team.log_setup import configure_logging as configure_logging
 from ops_team.models import (
     AgentTraceRecord,
     ApprovalDecisionRequest,
@@ -29,25 +30,6 @@ from ops_team.skills import is_tool_allowed, load_skill_text, requires_human_app
 from ops_team.slack_transport import SlackTransport, build_approval_blocks
 
 logger = logging.getLogger("ops_team")
-
-
-class JsonStderrFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord) -> str:
-        payload = {
-            "ts": datetime.now(UTC).isoformat(),
-            "level": record.levelname,
-            "logger": record.name,
-            "message": record.getMessage(),
-        }
-        return json.dumps(payload)
-
-
-def configure_logging(level: str = "INFO") -> None:
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(JsonStderrFormatter())
-    root = logging.getLogger()
-    root.handlers = [handler]
-    root.setLevel(level.upper())
 
 
 class OpsTeamOrchestrator:
