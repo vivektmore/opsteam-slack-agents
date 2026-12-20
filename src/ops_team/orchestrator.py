@@ -228,7 +228,8 @@ class OpsTeamOrchestrator:
                 rec.status = "approved"
                 args = json.loads(rec.tool_args_json)
                 rec.execution_result = (
-                    f"Executed {rec.tool_name} with args={json.dumps(args, sort_keys=True)}"
+                    f"Recorded {rec.tool_name} with args={json.dumps(args, sort_keys=True)}; "
+                    "no external system is connected."
                 )
 
             if announce:

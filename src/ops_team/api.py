@@ -58,7 +58,7 @@ def create_app(
         slack=transport,
     )
 
-    app = FastAPI(title="Swanvik Ops Team", version="0.1.0")
+    app = FastAPI(title="Swanvik Ops Team", version="1.0.0")
 
     def _require_key(x_api_key: str | None) -> None:
         if not x_api_key or not hmac.compare_digest(x_api_key, cfg.api_key.get_secret_value()):
