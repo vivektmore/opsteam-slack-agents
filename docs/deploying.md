@@ -29,7 +29,9 @@ that must survive, point the two database URLs in `infra/main.tf` at Azure Datab
 3. **Let GitHub deploy.** In **Settings > Environments > production**, add the secrets
    `AZURE_CLIENT_ID` (`terraform -chdir=infra output deploy_client_id`), `AZURE_TENANT_ID` and
    `AZURE_SUBSCRIPTION_ID`. Allow only `main` and `v*` tags, and add yourself as a reviewer if every
-   release should wait for approval. If the sign-in reports a subject mismatch, set `github_repo` to
+   release should wait for approval. Then set the repository variable `AZURE_DEPLOY` to `true`
+   (**Settings > Secrets and variables > Actions > Variables**); without it, a tag publishes the
+   image and leaves Azure alone. If the sign-in reports a subject mismatch, set `github_repo` to
    the form shown in the error and apply again.
 4. **Release.** `git tag v1.0.0 && git push origin v1.0.0` runs CI, publishes the image, updates the
    app and checks `/health`.

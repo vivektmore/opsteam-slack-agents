@@ -40,6 +40,7 @@ def test_routing_approvals_costs_and_traces(session_factory: sessionmaker[Sessio
         ApprovalDecisionRequest(decision="approve", decided_by="mgr@swanvik.example.com"),
     )
     assert dec.status == "approved"
+    assert "no external system is connected" in (dec.execution_result or "")
     with pytest.raises(ValidationError):
         orch.decide_approval(
             p1.approval_id,

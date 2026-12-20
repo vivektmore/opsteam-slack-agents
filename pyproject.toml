@@ -1,6 +1,6 @@
 [project]
 name = "opsteam-slack-agents"
-version = "0.1.0"
+version = "1.0.0"
 description = "Swanvik Ops Team: Claude multi-agent Slack workspace with skills, handoffs, human approvals, cost tracking, and eval traces."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
