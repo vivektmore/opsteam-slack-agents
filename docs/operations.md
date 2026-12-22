@@ -74,6 +74,22 @@ reach it.
 | `slack_event_failed` in the log | Claude is down, over its limit, or the key is wrong | The person was asked to try again; check the key (below) |
 | `slack_approval_refused` in the log | Someone outside the approver list pressed a button | Nothing ran; add them to the list only if they should decide |
 
+## Pause automation (kill switch)
+
+Set `AUTOMATION_PAUSED=true` to stop automated actions within about a minute, without building or deploying a new image.
+
+- **What stops:** Slack messages and `/api/v1/team/message` no longer start the agents; Slack gets a quiet acknowledgement so it doesn't retry, and the API returns HTTP 503.
+- **What keeps working:** human decisions on approvals already waiting, reading approvals, traces, costs and the knowledge base, and the health check.
+
+In Azure, change the setting on the running app (this starts a new revision of the same image):
+
+```bash
+az containerapp update --name <app-name> --resource-group <resource-group> \
+  --set-env-vars AUTOMATION_PAUSED=true
+```
+
+Also set `automation_paused = true` in your `terraform.tfvars`, so the next `terraform apply` keeps it paused. Set both back to `false` to resume. `GET /health` reports `"automation": "paused"` while the switch is on.
+
 ## Rolling back
 
 Every release has an image tagged with its commit. Point the app at the last good one:

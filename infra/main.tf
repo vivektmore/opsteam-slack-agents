@@ -178,6 +178,10 @@ resource "azurerm_container_app" "app" {
         value = "production"
       }
       env {
+        name  = "AUTOMATION_PAUSED"
+        value = tostring(var.automation_paused)
+      }
+      env {
         name  = "PROVIDER"
         value = var.provider_mode
       }
