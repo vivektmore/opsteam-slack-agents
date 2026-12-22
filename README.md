@@ -4,9 +4,11 @@
 
 Multi-agent Slack operations team for **Swanvik Group**: a lead router delegates Slack requests to three Claude specialist agents (`sales_followup`, `support_replies`, `weekly_reporting`) with versioned Markdown skills, deterministic Slack Block Kit human approvals for all external writes, a shared knowledge base, per-agent cost tracking, and eval traces.
 
-![A refund waits for approval and is approved, then an attempt to skip approval is rejected](docs/media/approve-or-reject.gif)
+[![A refund waits for approval and is approved, then an attempt to skip approval is rejected](docs/media/approve-or-reject.gif)](https://youtu.be/DcJ3QmoQhxc)
 
 Recorded on a laptop with the built-in Slack simulator and the offline rules.
+
+▶ **[Watch the 2-minute walkthrough](https://youtu.be/DcJ3QmoQhxc)**: a question, a refund that waits for approval and a sales email, then how it works, the test results and how to run it.
 
 ## What It Does
 - **Lead Router + Specialist Skills:** Routes requests to `sales_followup`, `support_replies`, or `weekly_reporting`, each governed by a versioned skill file (`src/ops_team/skills/*.md`) and a strict Python tool allowlist.
