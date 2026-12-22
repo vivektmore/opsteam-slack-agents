@@ -39,8 +39,28 @@ ContainerAppConsoleLogs_CL
 | project TimeGenerated, level = tostring(entry.level), message = tostring(entry.message)
 ```
 
-The only automatic alerts are the budget emails, at 50% and 100% of the monthly amount. Nothing
-sends an alert when requests fail, so add one on the query above before relying on the service.
+## Alerts
+
+Both go to `budget_contact_emails`:
+
+- **Failures:** every 15 minutes, Azure searches the last 30 minutes of logs for a Claude or Slack failure or an error.
+  It sends one email when it finds any, then another when they stop. Failures in between send no
+  further emails.
+- **Budget:** at 50% and 100% of the monthly amount.
+
+To see what set off the failure alert, run its search:
+
+```kusto
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(1d) and ContainerAppName_s == "ca-opsteam-slack-agents"
+| where Log_s contains '"level": "ERROR"'
+    or Log_s contains 'error=ProviderError'
+    or Log_s contains 'slack_respond_failed'
+| project TimeGenerated, Log_s
+```
+
+The alert reads the app's own log. It can't see an app that doesn't start, or requests that never
+reach it.
 
 ## When something is wrong
 

@@ -5,7 +5,7 @@ real values in `infra/terraform.tfvars`, Terraform state and GitHub secrets. Non
 
 ## What it creates
 
-One resource group, `rg-opsteam-slack-agents`, with a budget alert, a Log Analytics workspace, a
+One resource group, `rg-opsteam-slack-agents`, with budget and failure alerts, a Log Analytics workspace, a
 Container Apps environment and one container app (Postgres 16 alongside the app, at most one
 replica), plus an Entra app registration that lets GitHub deploy without a stored password.
 Terraform generates the database passwords and the API key. By default it runs the free offline
