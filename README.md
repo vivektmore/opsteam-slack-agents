@@ -24,7 +24,14 @@ Recorded on a laptop with the built-in Slack simulator and the offline rules.
 | **Observability** | Tokens, cost and latency of every agent step, shown in the workbench; JSON logs with secrets and personal data masked | [`models.py`](src/ops_team/models.py), [`log_setup.py`](src/ops_team/log_setup.py) |
 | **Scalability** | Runs as **one replica**, by design: the database runs beside the app and is temporary. Growing past it needs a managed Postgres and shared tracking of events in progress | [ADR 0005](docs/adr/0005-azure-postgres-sidecar-and-least-privilege-roles.md) |
 | **Maintainability** | Strict types, 89% branch coverage, 20 routing and approval scenarios on every pull request, and a record of each major decision | [Numbers](#numbers-measured-2026-12-20-offline-suite), [Decisions](#adrs--design-docs) |
-| **Operational ownership** | A kill switch pauses the automation without a redeploy; a guide for health checks, logs, common faults, rollback and key changes; releases wait for CI; failure and budget alerts | [Operating the service](docs/operations.md), [`deploy.yml`](.github/workflows/deploy.yml) |
+| **Operational ownership** | A kill switch pauses the automation without a redeploy; a guide for health checks, logs, common faults, rollback and key changes; releases wait for CI; failure and budget alerts | [Operating the service](docs/operations.md), [Kill switch](docs/operations.md#pause-automation-kill-switch), [`deploy.yml`](.github/workflows/deploy.yml) |
+
+Also in place:
+
+- **Log redaction:** query strings, auth headers, API keys, emails and phone numbers are removed before a log line is written ([`test_logging.py`](tests/unit/test_logging.py)).
+- **Versioned skills:** each specialist's prompt is a versioned Markdown file ([`skills/`](src/ops_team/skills/)), and every run's tokens, cost and trace are stored in Postgres.
+- **CI on every pull request:** ruff, `mypy --strict`, pytest with an 80% branch coverage floor, real Postgres tests, 20 routing and prompt-injection scenarios ([`evals/scenarios.json`](evals/scenarios.json)), gitleaks, pip-audit, a banned-word check, a Trivy image scan and Terraform checks ([`ci.yml`](.github/workflows/ci.yml)).
+- **Least-privilege data and keyless Azure delivery:** the app's database role has only the rights it needs ([`migrations/`](migrations/)), local ports bind to `127.0.0.1`, and deploys use Azure OIDC with no stored keys ([`infra/`](infra/), [`deploy.yml`](.github/workflows/deploy.yml)).
 
 ## Architecture
 ```mermaid
@@ -99,14 +106,6 @@ Terraform in `infra/` and the **Deploy** workflow (passwordless GitHub sign-in) 
 - Run approved actions against real systems; today an approval is only recorded, and no email or refund is sent.
 - Connect live `storeops-mcp` HTTP tool calls for real-time order lookups inside `support_replies`.
 - **Data retention:** Slack message text, agent traces and approver IDs stay in Postgres until deleted. Before real use, agree a retention period with the client (for example 90 days for traces, in line with GDPR or India's DPDP Act) and add a scheduled purge.
-
-## Production & Engineering Standards
-- **Privacy-Safe Structured Logging:** A shared redaction filter ([`log_setup.py`](src/ops_team/log_setup.py)) scrubs URL query strings, `Authorization` headers, API keys, emails, and phone numbers before log emission, verified by unit tests ([`test_logging.py`](tests/unit/test_logging.py)).
-- **Code-Enforced Tool Allowlists & Human Approval Gates:** Per-agent `AGENT_TOOL_ALLOWLIST`, `APPROVAL_REQUIRED_TOOLS`, and `X-Slack-Signature` HMAC verification are enforced deterministically in Python ([`orchestrator.py`](src/ops_team/orchestrator.py), [`slack_transport.py`](src/ops_team/slack_transport.py)) so untrusted prompts cannot bypass Slack Block Kit sign-off.
-- **Versioned Skills & Cost/Trace Ledger:** Specialist prompts live as versioned Markdown files ([`skills/`](src/ops_team/skills/)) and every run logs per-agent tokens, estimated USD cost, and execution traces to PostgreSQL.
-- **Automated Quality Gates & Offline Evals:** Every pull request runs `ruff`, `mypy --strict`, `pytest` (`>= 80%` branch coverage gate), real PostgreSQL tests, 20 routing and prompt-injection approval scenarios ([`evals/scenarios.json`](evals/scenarios.json)), `gitleaks`, `pip-audit`, a banned-word check, Docker build + Trivy image scan, and Terraform validation ([`ci.yml`](.github/workflows/ci.yml)).
-- **Least-Privilege Data & Zero-Secret Azure Delivery:** Database migrations ([`migrations/`](migrations/)) enforce a least-privilege application role, `compose.yaml` binds ports strictly to `127.0.0.1`, and [`deploy.yml`](.github/workflows/deploy.yml) gates releases on CI using passwordless Azure OIDC against [`infra/`](infra/) Terraform.
-- **Kill Switch:** `AUTOMATION_PAUSED=true` stops the agents from taking new Slack or API requests within a minute, without a redeploy; approvals already waiting can still be decided ([operations guide](docs/operations.md#pause-automation-kill-switch)).
 
 ## Adapting This for Your Team
 This codebase is structured for fast multi-agent customization: define your own specialist roles and Markdown skills under `src/ops_team/skills/`, plug in your CRM, helpdesk, or MCP tools behind each specialist's allowlist, configure which actions require Slack Block Kit approval and cost caps, and deploy directly into your Azure subscription via `infra/`.
