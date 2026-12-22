@@ -6,10 +6,12 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Added
 
-- Add kill switch, CodeQL, SBOM and security policy
+- Email the owner when the app fails (#25)
+- Add kill switch, CodeQL, SBOM and security policy (#24)
 
 ### Documentation
 
+- Show code scanning, SBOM, security policy and kill switch in the readiness table
 - Add production readiness table and operations guide (#22)
 - Add Upwork link to the hire section (#23)
 - Link the walkthrough video (#21)
