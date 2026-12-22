@@ -154,3 +154,33 @@ def test_slack_retries_bot_messages_and_stale_requests_do_not_rerun(
         },
     )
     assert stale.status_code == 401
+
+
+def test_kill_switch_runs_no_agent(
+    session_factory: sessionmaker[Session], settings: Settings
+) -> None:
+    paused = settings.model_copy(update={"automation_paused": True})
+    client = TestClient(create_app(settings=paused, session_factory=session_factory))
+    headers = {"X-API-Key": settings.api_key.get_secret_value()}
+
+    assert client.get("/health").json()["automation"] == "paused"
+    ts = str(int(time.time()))
+    body = json.dumps(
+        {"event_id": "EvPause", "event": {"channel": "#ops", "text": "Post weekly digest"}}
+    ).encode()
+    resp = client.post(
+        "/slack/events",
+        content=body,
+        headers={
+            "X-Slack-Request-Timestamp": ts,
+            "X-Slack-Signature": _sign(settings.slack_signing_secret.get_secret_value(), ts, body),
+        },
+    )
+    assert resp.json() == {"ok": True, "paused": True}
+    api = client.post(
+        "/api/v1/team/message",
+        headers=headers,
+        json={"request_id": "r-pause", "channel_id": "#ops", "text": "Post weekly digest"},
+    )
+    assert api.status_code == 503
+    assert client.get("/api/v1/approvals", headers=headers).json()["approvals"] == []
