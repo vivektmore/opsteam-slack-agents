@@ -10,6 +10,8 @@ Recorded on a laptop with the built-in Slack simulator and the offline rules.
 
 ▶ **[Watch the 2-minute walkthrough](https://youtu.be/DcJ3QmoQhxc)**: a question, a refund that waits for approval and a sales email, then how it works, the test results and how to run it.
 
+**Jump to:** [Architecture](#architecture) · [Quick start](#quick-start) · [Production readiness](#production-readiness) · [Deploy](#deploy-to-azure-optional) · [Hire me](https://www.upwork.com/freelancers/~01415381fb8bfbf8bb)
+
 ## What It Does
 - **Lead Router + Specialist Skills:** Routes requests to `sales_followup`, `support_replies`, or `weekly_reporting`, each governed by a versioned skill file (`src/ops_team/skills/*.md`) and a strict Python tool allowlist.
 - **Deterministic Human Approval Gate:** Any mutating or external-send tool (`send_customer_email`, `issue_storeops_refund`, `post_weekly_digest`) pauses in `pending_approval` with a Slack card that shows exactly what will run. Only people on the approver list can press **Approve** or **Reject**, and the card is replaced with who decided and what happened.
