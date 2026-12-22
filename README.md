@@ -15,6 +15,17 @@ Recorded on a laptop with the built-in Slack simulator and the offline rules.
 - **Deterministic Human Approval Gate:** Any mutating or external-send tool (`send_customer_email`, `issue_storeops_refund`, `post_weekly_digest`) pauses in `pending_approval` with a Slack card that shows exactly what will run. Only people on the approver list can press **Approve** or **Reject**, and the card is replaced with who decided and what happened.
 - **Cost Ledger, Traces & Workbench UI:** Tracks per-agent input/output tokens, estimated USD cost, and execution traces in Postgres, shown next to the conversation in a Slack-style workbench at `/`.
 
+## Production Readiness
+
+| Quality | What's in place | Where to look |
+|---|---|---|
+| **Security** | Each agent can use only its own tools; risky actions wait for a listed approver, enforced in code; Slack signatures are checked; CI scans for secrets and known vulnerabilities | [`orchestrator.py`](src/ops_team/orchestrator.py), [`slack_transport.py`](src/ops_team/slack_transport.py), [`ci.yml`](.github/workflows/ci.yml) |
+| **Resilience** | Retries and a fallback model; repeated events and double clicks count once; a card from before a reset runs nothing | [Failure modes](#failure-modes), [`providers.py`](src/ops_team/providers.py) |
+| **Observability** | Tokens, cost and latency of every agent step, shown in the workbench; JSON logs with secrets and personal data masked | [`models.py`](src/ops_team/models.py), [`log_setup.py`](src/ops_team/log_setup.py) |
+| **Scalability** | Runs as **one replica**, by design: the database runs beside the app and is temporary. Growing past it needs a managed Postgres and shared tracking of events in progress | [ADR 0005](docs/adr/0005-azure-postgres-sidecar-and-least-privilege-roles.md) |
+| **Maintainability** | Strict types, 89% branch coverage, 20 routing and approval scenarios on every pull request, and a record of each major decision | [Numbers](#numbers-measured-2026-12-20-offline-suite), [Decisions](#adrs--design-docs) |
+| **Operational ownership** | A guide for health checks, logs, common faults, rollback and key changes; releases wait for CI; budget alerts | [Operating the service](docs/operations.md), [`deploy.yml`](.github/workflows/deploy.yml) |
+
 ## Architecture
 ```mermaid
 flowchart LR
