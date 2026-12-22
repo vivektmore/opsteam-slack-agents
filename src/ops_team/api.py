@@ -198,6 +198,7 @@ def create_app(
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProviderError as exc:
+            logger.warning("team_message_failed error=%s", type(exc).__name__)
             raise HTTPException(status_code=502, detail="Upstream provider failed") from exc
 
     @app.post("/api/v1/approvals/{approval_id}/decide", response_model=ApprovalOutcome)
@@ -214,6 +215,7 @@ def create_app(
         except ValidationError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except ProviderError as exc:
+            logger.warning("approval_decision_failed error=%s", type(exc).__name__)
             raise HTTPException(status_code=502, detail="Upstream provider failed") from exc
 
     @app.get("/api/v1/approvals")

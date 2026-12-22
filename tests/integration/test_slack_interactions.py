@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
@@ -186,7 +187,10 @@ class _FailingProvider(FakeClaudeProvider):
 
 
 def test_person_is_told_when_the_model_fails(
-    settings: Settings, session_factory: sessionmaker[Session], slack: SimulatorSlackTransport
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    slack: SimulatorSlackTransport,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = create_app(
         settings=settings,
@@ -198,6 +202,18 @@ def test_person_is_told_when_the_model_fails(
     res = _signed_post(TestClient(app), "/slack/events", json.dumps(event).encode())
     assert res.json() == {"ok": False, "error": "ProviderError"}
     assert "try again" in slack.sent_messages[-1]["text"]
+
+    api = TestClient(app).post(
+        "/api/v1/team/message",
+        json={"request_id": "r-down", "channel_id": "C1", "user_id": "U1", "text": "Hours?"},
+        headers={"X-API-Key": settings.api_key.get_secret_value()},
+    )
+    assert api.status_code == 502
+    # The failure alert in infra/main.tf searches the log for this text.
+    text = "error=ProviderError"
+    assert f"slack_event_failed {text}" in caplog.text
+    assert f"team_message_failed {text}" in caplog.text
+    assert text in Path("infra/main.tf").read_text(encoding="utf-8")
 
 
 def test_repeat_of_an_event_still_being_handled_is_ignored(
