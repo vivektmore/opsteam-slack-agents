@@ -149,6 +149,7 @@ def create_app(
             "service": "swanvik-ops-team",
             "provider": cfg.provider,
             "slack_transport": cfg.slack_transport,
+            "automation": "paused" if cfg.automation_paused else "on",
         }
 
     @app.post("/slack/events")
@@ -164,6 +165,9 @@ def create_app(
         text = str(event.get("text", "")).strip()
         if not text:
             return {"ok": True}
+        if cfg.automation_paused:
+            # Kill switch: acknowledge so Slack doesn't retry, but run no agent and post nothing.
+            return {"ok": True, "paused": True}
         message = TeamMessageRequest(
             request_id=str(payload.get("event_id", "slack-evt")),
             channel_id=str(event.get("channel", "#ops-desk")),
@@ -193,6 +197,8 @@ def create_app(
         x_api_key: str | None = Header(default=None),
     ) -> TeamMessageOutcome:
         _require_key(x_api_key)
+        if cfg.automation_paused:
+            raise HTTPException(status_code=503, detail="The agents are paused; nothing was run")
         try:
             return orch.handle_message(req)
         except ValidationError as exc:

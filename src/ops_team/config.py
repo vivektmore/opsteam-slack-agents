@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Comma-separated Slack member IDs (U0123ABCD) allowed to press Approve or Reject.
     slack_approver_ids: str = ""
 
+    # Kill switch: true stops the agents from taking new requests, without a redeploy.
+    automation_paused: bool = False
+
     host: str = "127.0.0.1"
     port: int = 8000
     log_level: str = "INFO"
