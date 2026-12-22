@@ -9,18 +9,21 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from pydantic import SecretStr
 from sqlalchemy.orm import Session, sessionmaker
 
 from ops_team.api import create_app
 from ops_team.config import Settings
 from ops_team.errors import ProviderError
+from ops_team.log_setup import JsonStderrFormatter
 from ops_team.models import ApprovalRequestRecord, SpecialistProposal, TeamMessageRequest
 from ops_team.orchestrator import OpsTeamOrchestrator
 from ops_team.providers import FakeClaudeProvider
-from ops_team.slack_transport import SimulatorSlackTransport
+from ops_team.slack_transport import LiveSlackTransport, SimulatorSlackTransport
 
 SECRET = "test-signing-secret"
 APPROVER = "U0APPROVER"
@@ -214,6 +217,41 @@ def test_person_is_told_when_the_model_fails(
     assert f"slack_event_failed {text}" in caplog.text
     assert f"team_message_failed {text}" in caplog.text
     assert text in Path("infra/main.tf").read_text(encoding="utf-8")
+
+
+def test_failed_reply_to_a_press_matches_the_failure_alert(
+    client: TestClient,
+    slack: SimulatorSlackTransport,
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    button = _ask_for_refund(client, slack)[0]
+    cfg = settings.model_copy(
+        update={"slack_approver_ids": APPROVER, "slack_bot_token": SecretStr("test-token")}
+    )
+    app = create_app(settings=cfg, session_factory=session_factory, slack=LiveSlackTransport(cfg))
+    hosts: list[str] = []
+
+    # Only the network is faked; TestClient doesn't use this class to reach the app.
+    def slack_is_down(self: httpx.HTTPTransport, request: httpx.Request) -> Response:
+        hosts.append(request.url.host)
+        return Response(500)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", slack_is_down)
+    assert _press(TestClient(app), button).status_code == 200
+    assert hosts == ["hooks.slack.com"]
+    assert _record(session_factory).status == "approved"
+
+    lines = [
+        JsonStderrFormatter().format(rec) for rec in caplog.records if rec.name == "ops_team.slack"
+    ]
+    # The failure alert in infra/main.tf searches the log for this text.
+    text = "slack_respond_failed"
+    assert len(lines) == 1
+    assert text in lines[0]
+    assert f"Log_s contains '{text}'" in Path("infra/main.tf").read_text(encoding="utf-8")
 
 
 def test_repeat_of_an_event_still_being_handled_is_ignored(
