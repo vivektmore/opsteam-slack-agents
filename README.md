@@ -101,4 +101,4 @@ This codebase is structured for fast multi-agent customization: define your own 
 ---
 *All company names, Slack channels, customers, orders, and contacts belong to fictional Swanvik Group and use synthetic data.*
 
-**Hire me:** [LinkedIn](https://www.linkedin.com/in/vivektmore/) · vivektmore@gmail.com
+**Hire me:** [Upwork](https://www.upwork.com/freelancers/~01415381fb8bfbf8bb) · [LinkedIn](https://www.linkedin.com/in/vivektmore/) · vivektmore@gmail.com
